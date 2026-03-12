@@ -11,6 +11,7 @@
 #include "ICoreGameInit.h"
 #include <mutex>
 #include <mmsystem.h>
+#include <Lmcons.h>
 #include <SharedLegitimacyAPI.h>
 #include <IteratorView.h>
 #include <optional>
@@ -2040,24 +2041,39 @@ const char* NetLibrary::GetPlayerName()
 		return defaultNicknameVar.GetValue().c_str();
 	}
 
-	// Get a random placeholder name
+	// Try to use the OS username before falling back to a random name
 	static std::string returnName;
 
-	std::mt19937 gen{ std::random_device{}() };
+	{
+		char osUserName[UNLEN + 1];
+		DWORD osUserNameLen = sizeof(osUserName);
 
-	auto nameAdjIdx = std::uniform_int_distribution<std::size_t>(
-	0, std::size(kNicknameAdjectives) - 1)(gen);
+		if (GetUserNameA(osUserName, &osUserNameLen) && osUserNameLen > 1)
+		{
+			returnName = osUserName;
+			defaultNicknameVar.GetHelper()->SetRawValue(returnName);
+			return returnName.c_str();
+		}
+	}
 
-	auto nameAnimalIdx = std::uniform_int_distribution<std::size_t>(
-	0, std::size(kNicknameAnimals) - 1)(gen);
+	// Last resort: get a random placeholder name
+	{
+		std::mt19937 gen{ std::random_device{}() };
 
-	std::string nameWordAdj = kNicknameAdjectives[nameAdjIdx];
-	std::string nameWordAnimal = kNicknameAnimals[nameAnimalIdx];
+		auto nameAdjIdx = std::uniform_int_distribution<std::size_t>(
+		0, std::size(kNicknameAdjectives) - 1)(gen);
 
-	auto randomNumber = std::uniform_int_distribution<unsigned int>(0, 9999)(gen);
-	std::string nameSuffix = fmt::format("{:04}", randomNumber);
+		auto nameAnimalIdx = std::uniform_int_distribution<std::size_t>(
+		0, std::size(kNicknameAnimals) - 1)(gen);
 
-	returnName = nameWordAdj + nameWordAnimal + nameSuffix;
+		std::string nameWordAdj = kNicknameAdjectives[nameAdjIdx];
+		std::string nameWordAnimal = kNicknameAnimals[nameAnimalIdx];
+
+		auto randomNumber = std::uniform_int_distribution<unsigned int>(0, 9999)(gen);
+		std::string nameSuffix = fmt::format("{:04}", randomNumber);
+
+		returnName = nameWordAdj + nameWordAnimal + nameSuffix;
+	}
 
 	defaultNicknameVar.GetHelper()->SetRawValue(returnName);
 
